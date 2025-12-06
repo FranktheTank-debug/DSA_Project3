@@ -21,39 +21,50 @@ using namespace std;
 #define GRAPH_H
 #pragma once
 
-//TODO test replaceClass , removeClass, the student system, shortest path, student zone, well just check every function added
 
-struct compareD {
-    bool operator()(const pair<int, int> a, const pair<int, int> b) {
-        if (a.second > b.second) {
-            return true;
-        } else if (a.second == b.second && a.first < b.first) {
-            return true;
+bool isClassCode(const string& classCode) {
+    //Checks classcode using the structure of 7 character, 3 first are letters and then the rest digits
+    if (classCode.size() != 7) {
+        for (int i = 0; i < classCode.size(); i++) {
+            if (i < 3) {
+                if (!isalpha(classCode[i])) {
+                    return false;
+                }
+            }else {
+                if (!isdigit(classCode[i])) {
+                    return false;
+                }
+            }
         }
+    }
+    return true;
+}
 
+bool isNumber(const string& locationID) {
+    //Checks if the location is a valid number
+    for (char c : locationID) {
+        if (!isdigit(c)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isStudentID(const string& studentID) {
+    //Checks if student ID is a valid number and if it has 8 characters
+    if (studentID.size() != 8) {
         return false;
     }
-};
-struct Edge{
-    set<int> vertices;
-    int weight;
-    bool closed;
-    bool exists = true;
 
-    Edge(const int x, const int y, const int w) {
-        vertices = {x,y};
-        weight = w;
-        closed = false;
+    for (char c : studentID) {
+        if (!isdigit(c)) {
+            return false;
+        }
     }
+    return true;
+}
 
-    void toggleClosed() {
-        closed = !closed;
-    }
-    void removeEdge() {
-        exists = false;
-    }
 
-};
 
 class Student {
     private:
@@ -72,8 +83,12 @@ class Student {
             this->classCodes = classCodes;
         }
 
-        void dropClass(const string& classCode) {
+        bool dropClass(const string& classCode) {
+            if (classCodes.find(classCode) == classCodes.end()) {
+                return false;
+            }
             classCodes.erase(classCode);
+            return true;
         }
 
         unordered_set<string> getClasses() {
@@ -106,8 +121,7 @@ class Graph {
         unordered_map<int, vector<tuple<int, int, bool>>> adjList;
         unordered_map<int, Student> students;
         unordered_map<string, int> classes;
-        vector<Edge> edges;
-
+        int maxNodeVal =0;
     public:
 
         void ParseCSV(const string &edges_filepath, const string &classes_filepath) {
@@ -117,15 +131,21 @@ class Graph {
             string line, word;
             while (getline(fin, line)) {
                 stringstream ss(line);
-                while (std::getline(ss, word, ',')) {
+                while (getline(ss, word, ',')) {
                     row.push_back(word);
                 }
 
 
                 if (isdigit(row[0][0]) && isdigit(row[1][0]) && isdigit(row.back()[0])) {
-                    Edge edge(stoi(row[0]), stoi(row[1]), stoi(row.back()));
                     adjList[stoi(row[0])].emplace_back(stoi(row[1]), stoi(row.back()), true);
                     adjList[stoi(row[1])].emplace_back(stoi(row[0]), stoi(row.back()), true);
+                    if (maxNodeVal < stoi(row[0])) {
+                        maxNodeVal = stoi(row[0]);
+                    }
+
+                    if (maxNodeVal < stoi(row[1])) {
+                        maxNodeVal = stoi(row[1]);
+                    }
                 }
                 row = {};
             }
@@ -157,14 +177,14 @@ class Graph {
 
         Graph() = default;
 
-        void add_vertice(const int& x, const int& y, const int& w) {
-            if (this->isConnected(x, y) == false) {
-                adjList[x].emplace_back(y,w,true);
-                adjList[y].emplace_back(x,w,true);
-            }
+        static void add_vertice(const int& x, const int& y, const int& w, unordered_map<int, vector<tuple<int, int, bool>>>& subgraphs) {
+                if (isEdge(x, y, subgraphs) == false) {
+                    subgraphs[x].emplace_back(y,w,true);
+                    subgraphs[y].emplace_back(x,w,true);
+                }
         }
 
-        bool toggle(const vector<int>& ids) {
+        void toggle(const vector<int>& ids) {
             for (size_t i = 0; i < ids.size(); i+= 2) {
                 const int x = ids[i];
                 const int y = ids[i + 1];
@@ -181,14 +201,35 @@ class Graph {
                     }
                 }
             }
-            return true;
+        }
+
+        void toggle(const vector<string>& classCodes) {
+            for (size_t i = 0; i < classCodes.size(); i+= 2) {
+                const int x = classes[classCodes[i]];
+                const int y = classes[classCodes[i + 1]];
+
+                for (tuple<int,int,bool>& adj: adjList[x]) {
+                    if (get<0>(adj) == y) {
+                        get<2>(adj) = !get<2>(adj);
+                        break;
+                    }
+                }
+
+                for (tuple<int,int,bool>& adj: adjList[y]) {
+                    if (get<0>(adj) == x) {
+                        get<2>(adj) = !get<2>(adj);
+                        break;
+                    }
+                }
+            }
         }
 
         string edgeStat(const int x,const int y) {
-            if (adjList.find(x) == adjList.end()) {
+            auto it = adjList.find(x);
+            if (it == adjList.end()) {
                 return "DNE";
             }else {
-                for (tuple<int,int,bool> adj: adjList[x]) {
+                for (tuple<int,int,bool> adj: it->second) {
                     if (get<0>(adj) == y) {
                         if (get<2>(adj) == false) {
                             return "Closed";
@@ -202,10 +243,33 @@ class Graph {
         }
 
         bool isConnected(const int x, const int y) {
-            if (adjList.find(x) == adjList.end() || adjList.find(y) == adjList.end()) {
+            //Perform BFS until you find the edge you want
+            set<int> visited;
+            queue<int> q;
+            q.push(x);
+            visited.emplace(x);
+
+            while (!q.empty()) {
+                int v = q.front();
+                q.pop();
+                for (auto &n : adjList[v]) {
+                    if (visited.count(get<0>(n)) == 0 && get<2>(n) == true) {
+                        if (get<0>(n) == y) {
+                            return true;
+                        }
+                        visited.insert(get<0>(n));
+                        q.push(get<0>(n));
+                    }
+                }
+            }
+            return false;
+        }
+
+        static bool isEdge(const int x, const int y, unordered_map<int, vector<tuple<int, int, bool>>>& subgraphs) {
+            if (subgraphs.find(x) == subgraphs.end() || subgraphs.find(y) == subgraphs.end()) {
                 return false;
             }else {
-                for (tuple<int,int,bool> adj: adjList[x]) {
+                for (tuple<int,int,bool> adj: subgraphs[x]) {
                     if (get<0>(adj) == y) {
                         return true;
                     }
@@ -214,35 +278,56 @@ class Graph {
             }
         }
 
-        bool replaceClass(const int& studentId, const string& classCode1, const string& classCode2) {
-            if (students[studentId].getClasses().find(classCode1) == students[studentId].getClasses().end()) {
+        bool replaceClass(const string& studentIdS, const string& classCode1, const string& classCode2) {
+            if (!isStudentID(studentIdS) ||
+                !isClassCode(classCode1) ||
+                !isClassCode(classCode2)) {
                 return false;
-            }else {
-                students[studentId].eraseClass(classCode1);
-                students[studentId].insertClass(classCode2);
-                return true;
-            }
-        }
+                }
 
-        bool removeClass(const string& classCode) {
-            int classId = classes[classCode];
+            int studentId = stoi(studentIdS);
+            int classId = classes[classCode2];
             if (adjList.find(classId) == adjList.end()) {
                 return false;
-            }else {
-                for (tuple<int,int,bool> i: adjList[classId]) {
-                    int otherId = get<0>(i);
-                    for (auto it = adjList[otherId].begin(); it != adjList[otherId].end(); it++) {
-                        if (get<0>(*it) == classId){
-                            adjList[otherId].erase(it);
-                        }
+            }
+
+            if (students[studentId].getClasses().find(classCode1) == students[studentId].getClasses().end()) {
+                return false;
+            }
+
+            if (students[studentId].getClasses().find(classCode2) != students[studentId].getClasses().end()) {
+                return false;
+            }
+
+
+            students[studentId].eraseClass(classCode1);
+            students[studentId].insertClass(classCode2);
+            return true;
+
+        }
+
+        int removeClass(const string& classCode) {
+            int classId = classes[classCode];
+            if (adjList.find(classId) == adjList.end()) {
+                return 0;
+            }
+
+            int classRemoved = 0;
+            for (auto it = students.begin(); it != students.end();) {
+                bool iterate = true;
+                if (dropClass(to_string(it->first), classCode, true, true)) {
+                    classRemoved++;
+                    if (students.find(it->first) == students.end()) {
+                        iterate = false;
                     }
                 }
-                adjList.erase(classId);
-                for (auto it = students.begin(); it != students.end(); ++it) {
-                    dropClass(it->first, classCode);
+                if (iterate) {
+                    ++it;
                 }
-                return true;
             }
+
+            return classRemoved;
+
 
 
         }
@@ -264,87 +349,217 @@ class Graph {
             }
         }
 
-        void removeStudent(const int& studentId) {
-            students.erase(studentId);
+        bool removeStudent(const string& studentIdS) {
+            if (!isStudentID(studentIdS)) {
+                return false;
+            }
+
+            int studentId = stoi(studentIdS);
+            if (students.find(studentId) == students.end()) {
+                return false;
+            }else {
+                students.erase(studentId);
+                return true;
+            }
         }
+
 
         void add_student(const int& studentId, const string& studentName, const int& residenceId, const unordered_set<string>& classCodes) {
             const Student student(studentId, studentName, residenceId, classCodes);
             students[studentId] = student;
         }
 
+        bool insert(vector<string> commandP) {
+            string name = "";
+            int i = 0;
+
+            while (name[name.size() - 1] != '"' || name.size() == 0) {
+                if (commandP.size() < i) {
+                    return false;
+                }
+                name += commandP[i];
+                i++;
+            }
+            string nameS;
+
+            //String name of all quotation marks while checking everything is a letter or space
+            for (char c : name) {
+                if (!isalpha(c) && c!= '"' && c != ' ') {
+                    return false;
+                }else if (isalpha(c) || c == ' ') {
+                    nameS += c;
+                }
+            }
+
+            if (!isStudentID(commandP[i])) return false;;
+            const int studentId = stoi(commandP[i]);
+
+            i++;
+            if (!isNumber(commandP[i])) return false;
+            const int residenceID = stoi(commandP[i]);
+
+            i++;
+            if (!isNumber(commandP[i])) return false;
+            int n = stoi(commandP[i]);
+
+            unordered_set<string> classCodes;
+            i++;
+            bool success = false;
+            for (int j = i; j < n + i; j++) {
+                if (j < commandP.size()) {
+                    if (j == commandP.size()  - 1) {
+                        success = true;
+                    }
+                    if (isClassCode(commandP[j])) {
+                        classCodes.insert(commandP[j]);
+                    }else {
+                        return false;
+                    }
+                }else {
+                    return false;
+                }
+            }
+
+            if (!success) {
+                return false;
+            }
+
+            if (students.find(studentId) == students.end()) {
+                const Student student(studentId, nameS, residenceID, classCodes);
+                students[studentId] = student;
+                return true;
+            }
+
+            return false;
+        }
+
         void add_student(const Student& student) {
             students[student.getStudentId()] = student;
         }
 
-        void dropClass(const int& studentId, const string& classCode) {
-            students[studentId].dropClass(classCode);
-            if (students[studentId].getClasses().empty()) {
+        bool dropClass(const string& studentIdS, const string& classCode, bool erased = false, bool clear = true) {
+            if (!isStudentID(studentIdS) || !isClassCode(classCode)) {
+                return false;
+            }
+            int studentId = stoi(studentIdS);
+            //Fails if StudenID or class doesn't exist
+            if (students.find(studentId) == students.end()) {
+                return false;
+            }
+
+
+            if (classes.find(classCode) == classes.end() && !erased) {
+                return false;
+            }
+
+            //fails if the student doesn't have the class in the first place
+            bool success =  students[studentId].dropClass(classCode);
+            if (!success) {
+                return false;
+            }
+
+            if (students[studentId].getClasses().size() == 0 && clear) {
                 students.erase(studentId);
             }
+
+            return true;
         }
 
-        //IMPORTANT TEST THESE FUNCTIONS
-        unordered_map<string, int> shortestTime(const int& studentId) {
-             unordered_map<string, int> shortestTime;
+
+        pair<string, map<string, int>> shortestEdgeInfo(const int& studentId) {
+            return {students[studentId].getName(), shortestTime(studentId)};
+        }
+
+        map<string, int> shortestTime(const int& studentId) {
+            map<string, int> shortestTime;
             Student student = students[studentId];
             const unordered_set<string> classVec = student.getClasses();
-            vector<pair<int,int>> sp = shortestPath(student);
+            unordered_map<int, pair<int,int>> sp = shortestPath(student);
             for (const string& clas : classVec) {
                 const int classId = classes[clas];
-                shortestTime[clas] = sp[classId].first;
+                if (sp.find(classId) == sp.end()) {
+                    shortestTime[clas] = -1;
+                }else {
+                    shortestTime[clas] = sp[classId].first;
+                }
+
             }
 
             return shortestTime;
         }
 
-        vector<pair<int,int>> shortestPath(const Student& student) {
-            const int s = student.getResidenceId();
-
-            priority_queue<pair<int,int>, vector<pair<int,int>>, compareD> p;
-            vector<int> d(adjList.size() + 1);
-            vector<pair<int,int>> pd(adjList.size() + 1);
-            vector<tuple<int,int,bool>> adjS = adjList[s];
-            for (int i = 0; i <= (int)adjList.size(); ++i) {
-                if (i != student.getResidenceId()) {
-                    d[i] = INT_MAX;
-                }else {
-                    d[i] = 0;
-                }
-                p.emplace(i, d[i]);
-                pd[i] = make_pair(d[i], -1);
-            }
+         unordered_map<int, pair<int,int>> shortestPath(const Student& student) {
+            priority_queue<pair<int,int>, vector<pair<int,int>>, greater<>> p;
+            unordered_map<int, pair<int,int>> pd;
+            p.emplace(0, student.getResidenceId());
+            pd[student.getResidenceId()] = make_pair(0, -1);
 
             while (!p.empty()) {
-                int u = p.top().first;
-                int du = p.top().second;
-                p.pop();
-                if (du <= d[u]) {
-                    for (auto adjV : adjList[u]) {
-                        int x =0;
-                        if (d[u] == INT_MAX) {
-                            x = get<1>(adjV);
-                        }else {
-                            x = d[u] + get<1>(adjV);
-                        }
+                int u = p.top().second;
+                int du = p.top().first;
 
-                        int y = d[get<0>(adjV)];
-                        int v = get<0>(adjV);
-                        if (x < y && get<2>(adjV) == true) {
-                            d[v] = x;
-                            p.emplace(v, d[v]);
-                            pd[v] = make_pair(d[v], u);
-                        }
+                p.pop();
+                if (du !=  pd[u].first || pd[u].first == INT_MAX) continue;
+
+                for (auto& adjV : adjList[u]) {
+                    int x = 0;
+                    x = pd[u].first + get<1>(adjV);
+                    int y = 0;
+                    if (pd.find(get<0>(adjV)) == pd.end()) {
+                        y = INT_MAX;
+                    }else {
+                        y = pd[get<0>(adjV)].first;
+                    }
+
+                    int v = get<0>(adjV);
+                    bool open = get<2>(adjV);
+                    if (!open) continue;
+
+                    if (x < y) {
+                        pd[v].first = x;
+                        p.emplace(pd[v].first, v);
+                        pd[v] = make_pair(pd[v].first, u);
                     }
                 }
             }
+
             return pd;
         }
 
         int minimumSpanningTree() {
+                set<int> V;
+                set<int> vS;
+                for (const auto&[first, second] : adjList) {
+                    vS.insert(first);
+                }
+
+                V.insert(*vS.begin());
+                vS.erase(*vS.begin());
+                int total = 0;
+                while (!vS.empty()) {
+                    int min = INT_MAX;
+                    int next = 0;
+                    for (int v : V) {
+                        for (auto it : adjList[v]) {
+                            if (get<1>(it) < min && V.find(get<0>(it)) == V.end() && get<2>(it) == true) {
+                                min = get<1>(it);
+                                next = get<0>(it);
+                            }
+
+                        }
+
+                    }
+                    V.insert(next);
+                    vS.erase(next);
+                    total += min;
+                }
+                return total;
+        }
+
+        static int minimumSpanningTree(unordered_map<int, vector<tuple<int, int, bool>>>& subgraph) {
             set<int> V;
             set<int> vS;
-            for (const auto&[first, second] : adjList) {
+            for (const auto&[first, second] : subgraph) {
                 vS.insert(first);
             }
 
@@ -355,12 +570,11 @@ class Graph {
                 int min = INT_MAX;
                 int next = 0;
                 for (int v : V) {
-                    for (auto it : adjList[v]) {
+                    for (auto it : subgraph[v]) {
                         if (get<1>(it) < min && V.find(get<0>(it)) == V.end()) {
                             min = get<1>(it);
                             next = get<0>(it);
                         }
-
                     }
 
                 }
@@ -371,22 +585,27 @@ class Graph {
             return total;
         }
 
+        pair<string , int> studentZoneInfo(const int& studentId) {
+            return {students[studentId].getName(), studentZone(studentId)};
+        }
+
         int studentZone(const int& studentId) {
             Student student = students[studentId];
-            vector<pair<int,int>> sp = shortestPath(student);
+             unordered_map<int, pair<int,int>> sp = shortestPath(student);
             const unordered_set<string> classVec = student.getClasses();
-            Graph sub_graph;
+            //Replace subgraph with local adjacency list instead to use less memory
+            unordered_map<int, vector<tuple<int, int, bool>>> subgraph;
             bool end = false;
             for (const string& clas : classVec) {
                 end = false;
                 const int classId = classes[clas];
                 int v = classId;
-                while (end != true) {
+                while (end != true && sp.find(v) != sp.end()) {
                     int u = sp[v].second;
                     int duW = sp[v].first;
                     int du = sp[u].first;
                     int w = duW - du;
-                    sub_graph.add_vertice(v,u, w);
+                    add_vertice(v,u, w, subgraph);
                     v = u;
                     if (v == student.getResidenceId()) {
                         end = true;
@@ -394,8 +613,7 @@ class Graph {
                 }
             }
 
-            return sub_graph.minimumSpanningTree();
-
+            return minimumSpanningTree(subgraph);
         }
 
         bool studentExists(const int& studentId) {
@@ -405,7 +623,13 @@ class Graph {
             return false;
         }
 
-
+        //Only called in testing to see specifically a student
+        Student* getStudent(const int& studentId) {
+            if(students.find(studentId) != students.end()) {
+                return &(students[studentId]);
+            }
+            return nullptr;
+        }
 };
 
 

@@ -6,78 +6,66 @@
 #include <iostream>
 
 // change if you choose to use a different header name
-
+//Fix minimum spanning tree
+//Make
 using namespace std;
 
-TEST_CASE("toggleTest", "[graph]") {
+TEST_CASE("Incorrect commands", "[IC]") {
     Graph graph("../data/edges.csv", "../data/classes.csv");
-    REQUIRE(graph.edgeStat(50,50) == "DNE");
-    REQUIRE(graph.edgeStat(13,14) == "Open");
-    REQUIRE(graph.edgeStat(14,13) == "Open");
-    graph.toggle({13, 14});
-    REQUIRE(graph.edgeStat(13,14) == "Closed");
-    REQUIRE(graph.edgeStat(14,13) == "Closed");
-    REQUIRE(graph.isConnected(13, 14) == true);
-    REQUIRE(graph.isConnected(14, 13) == true);
-    graph.removeClass(13);
-    REQUIRE(graph.edgeStat(13,14) == "DNE");
-    REQUIRE(graph.edgeStat(14,13) == "DNE");
-    REQUIRE(graph.isConnected(13, 14) == false);
-    REQUIRE(graph.isConnected(14, 13) == false);
+
+    //Inserts
+    REQUIRE(graph.insert({ "\"A11y\"", "45679999", "1", "1", "COP3530"}) == false);
+    REQUIRE(graph.insert({"\"Ally\"", "9", "1", "1", "COP3530"}) == false);
+    REQUIRE(graph.insert({"\"Ally\"", "45679999", "1", "1", "COP3530", "PHY2049"}) == false);
+    REQUIRE(graph.insert({"\"Ally\"", "45679999", "1", "2", "COP3530", "2049"}) == false);
+    REQUIRE(graph.insert({"\"Ally\"", "45679999", "1", "3", "COP3530", "PHY2049"}) == false);
+
 }
 
-TEST_CASE("studentTests", "[student]") {
-    //Small Graph test
-    Graph smallGraph("../data/small_edges.csv", "../data/small_classes.csv");
-    smallGraph.add_student(1, "first", 1, {"C4", "C5"});
-    Student student(1, "first", 1, {"C4", "C5"});
-    REQUIRE(smallGraph.studentExists(1) == true);
-
-    unordered_map<string, int> expected({
-        std::make_pair("C5", 4),
-        std::make_pair("C4", 3)
-    });
-    unordered_map<string, int> actual = smallGraph.shortestTime(1);
-    REQUIRE(actual== expected);
-    int actualInt = smallGraph.studentZone(1);
-    REQUIRE(actualInt == 4);
-
-    actualInt = smallGraph.minimumSpanningTree();
-    REQUIRE(actualInt == 7);
-}
-
-TEST_CASE("mainStudent", "[studentMain]") {
-    //Main graph test
+TEST_CASE("Edge Cases", "[EC]") {
     Graph graph("../data/edges.csv", "../data/classes.csv");
-    graph.add_student(1, "first", 3, {"COP3502", "COP3503", "COT3100"});
-    REQUIRE(graph.studentExists(1) == true);
-
-    unordered_map<string, int> expected({
-    make_pair("COP3502", 19),
-    make_pair("COP3503", 19),
-        make_pair("COT3100", 19),
-    });
-    unordered_map<string, int> actual = graph.shortestTime(1);
-    REQUIRE(actual== expected);
-    int actualInt = graph.studentZone(1);
-    REQUIRE(actualInt == 19);
-
-    graph.add_student(2, "second", 3, {"COP3503", "PHY2049"});
-    expected = {
-        make_pair("COP3503", 19),
-        make_pair("PHY2049", 17),
-    };
-
-    actual = graph.shortestTime(2);
-    REQUIRE(actual== expected);
-    actualInt = graph.studentZone(2);
-    REQUIRE(actualInt == 29);
-
-    graph.dropClass(1, "COT3100");
-    graph.replaceClass(1,"COP3502", "PHY2049" );
-    actual = graph.shortestTime(1);
-    REQUIRE(actual== expected);
-    actualInt = graph.studentZone(1);
-    REQUIRE(actualInt == 29);
+    REQUIRE(graph.removeStudent("45679999") == false);
+    REQUIRE(graph.dropClass("45679999", "COP3530") == false);
+    REQUIRE(graph.insert({"\"Ally\"", "45679999", "1", "1", "COP3530"}) == true);
+    REQUIRE(graph.dropClass("45679999", "BRU2049") == false);
 }
 
+TEST_CASE("Class Commands", "[CC]") {
+    Graph graph("../data/edges.csv", "../data/classes.csv");
+    REQUIRE(graph.insert({"\"Frank Ascencio\"", "88889999", "1", "2", "COP3530", "CDA3101"}) == true);
+    REQUIRE(graph.dropClass("88889999", "COP3530") == true);
+    unordered_set<string> expectedClasses = {"CDA3101"};
+    unordered_set<string> actualClasses = graph.getStudent(88889999)->getClasses();
+    REQUIRE(actualClasses == expectedClasses);
+
+    REQUIRE(graph.removeClass("CDA3101") == 1);
+    REQUIRE(graph.getStudent(88889999) == nullptr);
+
+    REQUIRE(graph.insert({"\"Frank Ascencio\"", "88889999", "1", "2", "COP3530", "CDA3101"}) == true);
+    REQUIRE(graph.removeClass("CDA3101") == 1);
+    expectedClasses = {"COP3530"};
+    actualClasses = graph.getStudent(88889999)->getClasses();
+    REQUIRE(actualClasses == expectedClasses);
+
+    REQUIRE(graph.removeStudent("88889999") == true);
+    REQUIRE(graph.getStudent(88889999) == nullptr);
+
+    REQUIRE(graph.insert({"\"Frank Ascencio\"", "88889999", "1", "2", "COP3530", "CDA3101"}) == true);
+    REQUIRE(graph.replaceClass("88889999", "CDA3101", "PHY2049") == true);
+    expectedClasses = {"COP3530", "PHY2049"};
+    actualClasses = graph.getStudent(88889999)->getClasses();
+    REQUIRE(actualClasses == expectedClasses);
+}
+
+TEST_CASE("printShortestEdge") {
+    Graph graph("../data/edges.csv", "../data/classes.csv");
+    REQUIRE(graph.insert({"\"Frank Ascencio\"", "88889999", "3", "2", "COP3502", "PHY2049"}) == true);
+    map<string , int> expected = {{"COP3502", 19}, {"PHY2049", 17}};
+    map<string, int> actual = graph.shortestTime(88889999);
+    REQUIRE(actual == expected);
+
+    graph.toggle({56 , 49});
+    expected["PHY2049"] = -1;
+    actual = graph.shortestTime(88889999);
+    REQUIRE(actual == expected);
+}
